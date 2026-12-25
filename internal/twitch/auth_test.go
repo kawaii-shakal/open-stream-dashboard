@@ -2,11 +2,13 @@ package twitch
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +25,7 @@ func response(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}
 }
 
-func begin(t *testing.T) (*auth, url.Values) {
+func begin(t *testing.T) (*Auth, url.Values) {
 	t.Helper()
 	db, err := storage.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -72,7 +74,7 @@ func TestLoginRefreshAndDisconnect(t *testing.T) {
 			if expired && r.Header.Get("Authorization") == "OAuth secret1" {
 				return response(401, "{}")
 			}
-			return response(200, `{"client_id":"testclient123","login":"tester","scopes":["user:read:chat"]}`)
+			return response(200, `{"client_id":"testclient123","user_id":"424242","login":"tester","scopes":["user:read:chat"]}`)
 		case "/oauth2/revoke":
 			revoked = r.PostFormValue("token") == "secret2"
 			return response(200, "{}")
@@ -84,8 +86,12 @@ func TestLoginRefreshAndDisconnect(t *testing.T) {
 	a.callback(httptest.NewRecorder(), httptest.NewRequest("GET", callback, nil))
 	w := httptest.NewRecorder()
 	a.status(w, httptest.NewRequest("GET", "/twitch/status", nil))
-	if s := w.Body.String(); !strings.Contains(s, "tester") || strings.Contains(s, "secret") || strings.Contains(s, "private") {
+	if s := w.Body.String(); !strings.Contains(s, "tester") || !strings.Contains(s, "424242") || strings.Contains(s, "secret") || strings.Contains(s, "private") {
 		t.Fatalf("bad status: %s", s)
+	}
+	snap := a.Session()
+	if !snap.Active || snap.ClientID != "testclient123" || snap.UserID != "424242" || snap.Login != "tester" || !slices.Equal(snap.Scopes, []string{"user:read:chat"}) {
+		t.Fatalf("unexpected session: %+v", snap)
 	}
 	again := httptest.NewRecorder()
 	a.callback(again, httptest.NewRequest("GET", callback, nil))
@@ -98,9 +104,100 @@ func TestLoginRefreshAndDisconnect(t *testing.T) {
 		t.Fatal("refresh failed")
 	}
 	a.logout(httptest.NewRecorder(), httptest.NewRequest("POST", "/twitch/logout", nil))
-	if a.token != nil || !revoked || a.login != "" {
+	if a.token != nil || !revoked || a.login != "" || a.userID != "" {
 		t.Fatal("session still active")
 	}
+	if snap := a.Session(); snap.Active || snap.UserID != "" || snap.Login != "" || len(snap.Scopes) != 0 {
+		t.Fatalf("session after logout = %+v", snap)
+	}
+}
+
+func TestSessionProviderTokenRefreshAndCallbacks(t *testing.T) {
+	a, q := begin(t)
+	if _, err := a.AccessToken(t.Context()); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("AccessToken while disconnected = %v, want ErrNotConnected", err)
+	}
+
+	var events []Session
+	var observedFromGetter []bool
+	unsub := a.OnChange(func(s Session) {
+		events = append(events, s)
+		// Calling Session() inside OnChange must not deadlock.
+		observedFromGetter = append(observedFromGetter, a.Session().Active)
+	})
+	unsubTemp := a.OnChange(func(Session) {
+		t.Error("unsubscribed listener should not fire")
+	})
+	unsubTemp()
+	unsubTemp()
+
+	expired, refreshed := false, false
+	a.client.Transport = transport(func(r *http.Request) *http.Response {
+		switch r.URL.Path {
+		case "/oauth2/token":
+			if r.PostFormValue("grant_type") == "refresh_token" {
+				refreshed = true
+				return response(200, `{"access_token":"secret2","refresh_token":"private2","expires_in":3600}`)
+			}
+			return response(200, `{"access_token":"secret1","refresh_token":"private1","expires_in":3600}`)
+		case "/oauth2/validate":
+			if expired && r.Header.Get("Authorization") == "OAuth secret1" {
+				return response(401, "{}")
+			}
+			return response(200, `{"client_id":"testclient123","user_id":"424242","login":"tester","scopes":["user:read:chat"]}`)
+		case "/oauth2/revoke":
+			return response(200, "{}")
+		}
+		t.Fatalf("unexpected endpoint: %s", r.URL.Path)
+		return nil
+	})
+
+	a.callback(httptest.NewRecorder(), httptest.NewRequest("GET", Callback+"?code=test&state="+q.Get("state"), nil))
+	if len(events) != 1 || !events[0].Active || events[0].UserID != "424242" || !observedFromGetter[0] {
+		t.Fatalf("unexpected login events: %+v, getter=%v", events, observedFromGetter)
+	}
+
+	// Mutating returned Scopes slice must not affect internal state.
+	snap := a.Session()
+	snap.Scopes[0] = "mutated"
+	if got := a.Session().Scopes; !slices.Equal(got, []string{"user:read:chat"}) {
+		t.Fatalf("internal scopes mutated: %v", got)
+	}
+
+	tok, err := a.AccessToken(t.Context())
+	if err != nil || tok != "secret1" {
+		t.Fatalf("initial AccessToken = %q, %v; want secret1", tok, err)
+	}
+
+	// Force token expiry into the past so AccessToken triggers transparent refresh.
+	expired = true
+	a.mu.Lock()
+	a.token.Expiry = time.Now().Add(-time.Minute)
+	a.mu.Unlock()
+	tok, err = a.AccessToken(t.Context())
+	if err != nil || tok != "secret2" || !refreshed {
+		t.Fatalf("refreshed AccessToken = %q, %v, refreshed=%v; want secret2", tok, err, refreshed)
+	}
+
+	// RefreshToken re-validates explicitly and returns current token.
+	tok, err = a.RefreshToken(t.Context())
+	if err != nil || tok != "secret2" {
+		t.Fatalf("RefreshToken = %q, %v; want secret2", tok, err)
+	}
+
+	// Disconnect triggers inactive callback and token providers return ErrNotConnected.
+	a.logout(httptest.NewRecorder(), httptest.NewRequest("POST", "/twitch/logout", nil))
+	if len(events) != 2 || events[1].Active || observedFromGetter[1] {
+		t.Fatalf("unexpected logout events: %+v, getter=%v", events, observedFromGetter)
+	}
+	if _, err := a.AccessToken(t.Context()); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("AccessToken after logout = %v, want ErrNotConnected", err)
+	}
+	if _, err := a.RefreshToken(t.Context()); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("RefreshToken after logout = %v, want ErrNotConnected", err)
+	}
+
+	unsub()
 }
 
 func TestCallbackRejectsWrongStateTimeoutAndDenial(t *testing.T) {

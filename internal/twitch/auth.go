@@ -26,9 +26,21 @@ const (
 	tokenKey  = "twitch.session"
 )
 
-var validID = regexp.MustCompile(`^[a-zA-Z0-9]{10,64}$`)
+var (
+	ErrNotConnected = errors.New("twitch not connected")
+	validID         = regexp.MustCompile(`^[a-zA-Z0-9]{10,64}$`)
+)
 
-type auth struct {
+// Session describes the currently connected Twitch identity without exposing credentials.
+type Session struct {
+	ClientID string
+	UserID   string
+	Login    string
+	Scopes   []string
+	Active   bool
+}
+
+type Auth struct {
 	mu                  sync.Mutex
 	db                  *sql.DB
 	client              *http.Client
@@ -37,10 +49,15 @@ type auth struct {
 	state, verifier     string
 	deadline, nextCheck time.Time
 	token               *oauth2.Token
+	userID              string
 	login, problem      string
+	scopes              []string
+	lastNotified        Session
+	nextListener        uint64
+	listeners           map[uint64]func(Session)
 }
 
-func Register(ctx context.Context, mux *http.ServeMux, db *sql.DB, address string) {
+func Register(ctx context.Context, mux *http.ServeMux, db *sql.DB, address string) *Auth {
 	a := newAuth(db, address)
 	if err := a.restore(ctx); err != nil {
 		a.problem = "storage"
@@ -50,11 +67,12 @@ func Register(ctx context.Context, mux *http.ServeMux, db *sql.DB, address strin
 	mux.HandleFunc("GET "+Callback, a.callback)
 	mux.HandleFunc("POST /twitch/logout", a.logout)
 	go a.monitor(ctx)
+	return a
 }
 
-func newAuth(db *sql.DB, address string) *auth {
+func newAuth(db *sql.DB, address string) *Auth {
 	_, port, _ := net.SplitHostPort(address)
-	return &auth{
+	return &Auth{
 		db: db, panel: "http://" + address + "/",
 		client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		config: oauth2.Config{
@@ -65,21 +83,140 @@ func newAuth(db *sql.DB, address string) *auth {
 	}
 }
 
-func (a *auth) status(w http.ResponseWriter, r *http.Request) {
+// Session returns a copy of the current Twitch session state without exposing tokens.
+func (a *Auth) Session() Session {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.snapshotLocked()
+}
+
+// AccessToken returns a valid access token, refreshing it if missing or expiring within a minute.
+func (a *Auth) AccessToken(ctx context.Context) (string, error) {
+	a.mu.Lock()
+	if a.token == nil {
+		a.mu.Unlock()
+		return "", ErrNotConnected
+	}
+	if a.token.AccessToken == "" || (!a.token.Expiry.IsZero() && time.Until(a.token.Expiry) < time.Minute) {
+		a.check(context.WithValue(ctx, oauth2.HTTPClient, a.client))
+	}
+	snap, listeners := a.takeNotifyLocked()
+	var token string
+	if a.token != nil {
+		token = a.token.AccessToken
+	}
+	a.mu.Unlock()
+	notify(snap, listeners)
+	if token == "" {
+		return "", ErrNotConnected
+	}
+	return token, nil
+}
+
+// RefreshToken forces a validation/refresh check against Twitch and returns the updated access token.
+func (a *Auth) RefreshToken(ctx context.Context) (string, error) {
+	a.mu.Lock()
+	if a.token == nil {
+		a.mu.Unlock()
+		return "", ErrNotConnected
+	}
+	a.check(context.WithValue(ctx, oauth2.HTTPClient, a.client))
+	snap, listeners := a.takeNotifyLocked()
+	var token string
+	if a.token != nil {
+		token = a.token.AccessToken
+	}
+	a.mu.Unlock()
+	notify(snap, listeners)
+	if token == "" {
+		return "", ErrNotConnected
+	}
+	return token, nil
+}
+
+// OnChange registers a listener invoked whenever the visible session state changes.
+func (a *Auth) OnChange(fn func(Session)) func() {
+	if fn == nil {
+		return func() {}
+	}
+	a.mu.Lock()
+	if a.listeners == nil {
+		a.listeners = make(map[uint64]func(Session))
+	}
+	a.nextListener++
+	id := a.nextListener
+	a.listeners[id] = fn
+	a.mu.Unlock()
+	return func() {
+		a.mu.Lock()
+		delete(a.listeners, id)
+		a.mu.Unlock()
+	}
+}
+
+func (a *Auth) snapshotLocked() Session {
+	return Session{
+		ClientID: a.config.ClientID,
+		UserID:   a.userID,
+		Login:    a.login,
+		Scopes:   slices.Clone(a.scopes),
+		Active:   a.token != nil && a.login != "",
+	}
+}
+
+func (a *Auth) takeNotifyLocked() (Session, []func(Session)) {
+	snap := a.snapshotLocked()
+	if snap.Active == a.lastNotified.Active &&
+		snap.ClientID == a.lastNotified.ClientID &&
+		snap.UserID == a.lastNotified.UserID &&
+		snap.Login == a.lastNotified.Login &&
+		slices.Equal(snap.Scopes, a.lastNotified.Scopes) {
+		return Session{}, nil
+	}
+	a.lastNotified = Session{
+		ClientID: snap.ClientID,
+		UserID:   snap.UserID,
+		Login:    snap.Login,
+		Scopes:   slices.Clone(snap.Scopes),
+		Active:   snap.Active,
+	}
+	if len(a.listeners) == 0 {
+		return Session{}, nil
+	}
+	out := make([]func(Session), 0, len(a.listeners))
+	for _, fn := range a.listeners {
+		out = append(out, fn)
+	}
+	return snap, out
+}
+
+func notify(snap Session, listeners []func(Session)) {
+	for _, fn := range listeners {
+		fn(Session{
+			ClientID: snap.ClientID,
+			UserID:   snap.UserID,
+			Login:    snap.Login,
+			Scopes:   slices.Clone(snap.Scopes),
+			Active:   snap.Active,
+		})
+	}
+}
+
+func (a *Auth) status(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"clientId": a.config.ClientID, "login": a.login, "problem": a.problem, "session": a.token != nil})
+	json.NewEncoder(w).Encode(map[string]any{"clientId": a.config.ClientID, "userId": a.userID, "login": a.login, "problem": a.problem, "session": a.token != nil})
 }
 
-func (a *auth) back(w http.ResponseWriter, r *http.Request, result string) {
+func (a *Auth) back(w http.ResponseWriter, r *http.Request, result string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	http.Redirect(w, r, a.panel+"#"+result, http.StatusSeeOther)
 }
 
-func (a *auth) start(w http.ResponseWriter, r *http.Request) {
+func (a *Auth) start(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
 	id := r.PostFormValue("clientId")
 	a.mu.Lock()
@@ -100,44 +237,52 @@ func (a *auth) start(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, a.config.AuthCodeURL(a.state, oauth2.S256ChallengeOption(a.verifier), oauth2.SetAuthURLParam("force_verify", "true")), http.StatusSeeOther)
 }
 
-func (a *auth) callback(w http.ResponseWriter, r *http.Request) {
+func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
+	problem, snap, listeners := a.handleCallback(r)
+	notify(snap, listeners)
+	a.back(w, r, problem)
+}
+
+func (a *Auth) handleCallback(r *http.Request) (string, Session, []func(Session)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	q := r.URL.Query()
 	if r.Method != http.MethodGet || a.state == "" || q.Get("state") != a.state || time.Now().After(a.deadline) {
-		a.back(w, r, "expired")
-		return
+		return "expired", Session{}, nil
 	}
 	verifier := a.verifier
 	a.state, a.verifier = "", ""
 	if q.Get("error") != "" || q.Get("code") == "" {
-		a.back(w, r, "denied")
-		return
+		return "denied", Session{}, nil
 	}
 	ctx := context.WithValue(r.Context(), oauth2.HTTPClient, a.client)
 	token, err := a.config.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(verifier))
 	if err != nil || token.RefreshToken == "" {
-		a.back(w, r, "exchange")
-		return
+		return "exchange", Session{}, nil
 	}
 	a.token = token
 	a.check(ctx)
 	if a.token != nil && a.save(ctx) != nil {
 		a.problem = "storage"
 	}
-	a.back(w, r, a.problem)
+	snap, listeners := a.takeNotifyLocked()
+	return a.problem, snap, listeners
 }
 
-func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
+func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	token := a.token
+	clientID := a.config.ClientID
 	if err := a.clear(r.Context()); err != nil {
+		a.mu.Unlock()
 		a.back(w, r, "storage")
 		return
 	}
+	snap, listeners := a.takeNotifyLocked()
+	a.mu.Unlock()
+	notify(snap, listeners)
 	if token != nil {
-		resp, err := a.client.PostForm(issuer+"/revoke", url.Values{"client_id": {a.config.ClientID}, "token": {token.AccessToken}})
+		resp, err := a.client.PostForm(issuer+"/revoke", url.Values{"client_id": {clientID}, "token": {token.AccessToken}})
 		if err != nil {
 			a.back(w, r, "local")
 			return
@@ -151,16 +296,17 @@ func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
 	a.back(w, r, "logout")
 }
 
-func (a *auth) clear(ctx context.Context) error {
+func (a *Auth) clear(ctx context.Context) error {
 	if err := storage.Set(ctx, a.db, tokenKey, ""); err != nil {
 		return err
 	}
-	a.state, a.verifier, a.login, a.problem = "", "", "", ""
+	a.state, a.verifier, a.userID, a.login, a.problem = "", "", "", "", ""
+	a.scopes = nil
 	a.token = nil
 	return nil
 }
 
-func (a *auth) restore(ctx context.Context) error {
+func (a *Auth) restore(ctx context.Context) error {
 	id, err := storage.Get(ctx, a.db, clientKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -184,15 +330,21 @@ func (a *auth) restore(ctx context.Context) error {
 	return nil
 }
 
-func (a *auth) monitor(ctx context.Context) {
+func (a *Auth) monitor(ctx context.Context) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
+		var (
+			snap      Session
+			listeners []func(Session)
+		)
 		a.mu.Lock()
 		if a.token != nil && !time.Now().Before(a.nextCheck) {
 			a.check(context.WithValue(ctx, oauth2.HTTPClient, a.client))
+			snap, listeners = a.takeNotifyLocked()
 		}
 		a.mu.Unlock()
+		notify(snap, listeners)
 		select {
 		case <-ctx.Done():
 			return
@@ -202,8 +354,10 @@ func (a *auth) monitor(ctx context.Context) {
 }
 
 // check runs under mu so only one refresh can consume a rotating refresh token.
-func (a *auth) check(ctx context.Context) {
+func (a *Auth) check(ctx context.Context) {
+	a.userID = ""
 	a.login = ""
+	a.scopes = nil
 	a.problem = "network"
 	a.nextCheck = time.Time{}
 	for attempt := 0; attempt < 2; attempt++ {
@@ -215,6 +369,7 @@ func (a *auth) check(ctx context.Context) {
 		}
 		var user struct {
 			ClientID string `json:"client_id"`
+			UserID   string `json:"user_id"`
 			Login    string
 			Scopes   []string
 		}
@@ -226,7 +381,9 @@ func (a *auth) check(ctx context.Context) {
 			return
 		}
 		if resp.StatusCode == http.StatusOK && user.ClientID == a.config.ClientID && user.Login != "" && slices.Contains(user.Scopes, scope) {
+			a.userID = user.UserID
 			a.login = user.Login
+			a.scopes = slices.Clone(user.Scopes)
 			a.nextCheck = time.Now().Add(59 * time.Minute)
 			if !a.token.Expiry.IsZero() && a.token.Expiry.Before(a.nextCheck) {
 				a.nextCheck = a.token.Expiry
@@ -261,7 +418,7 @@ func (a *auth) check(ctx context.Context) {
 	a.problem = "expired"
 }
 
-func (a *auth) save(ctx context.Context) error {
+func (a *Auth) save(ctx context.Context) error {
 	saved, err := seal(a.token)
 	if err != nil || saved == "" {
 		return err

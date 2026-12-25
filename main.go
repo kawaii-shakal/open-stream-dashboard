@@ -23,7 +23,10 @@ import (
 //go:embed web
 var pages embed.FS
 
-const address = "127.0.0.1:8787"
+const (
+	address             = "127.0.0.1:8787"
+	defaultPingInterval = 15 * time.Second
+)
 
 func eventFrame(event events.Event) string {
 	topic := ""
@@ -35,6 +38,10 @@ func eventFrame(event events.Event) string {
 }
 
 func handler(ctx context.Context, db *sql.DB) http.Handler {
+	return newHandler(ctx, db, defaultPingInterval)
+}
+
+func newHandler(ctx context.Context, db *sql.DB, pingInterval time.Duration) http.Handler {
 	files, err := fs.Sub(pages, "web")
 	if err != nil {
 		panic(err)
@@ -47,6 +54,7 @@ func handler(ctx context.Context, db *sql.DB) http.Handler {
 		defer unsubscribe()
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Accel-Buffering", "no")
 		controller := http.NewResponseController(w)
 		if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
 			return
@@ -54,10 +62,23 @@ func handler(ctx context.Context, db *sql.DB) http.Handler {
 		if err := controller.Flush(); err != nil {
 			return
 		}
+		var ping <-chan time.Time
+		if pingInterval > 0 {
+			ticker := time.NewTicker(pingInterval)
+			defer ticker.Stop()
+			ping = ticker.C
+		}
 		for {
 			select {
 			case <-r.Context().Done():
 				return
+			case <-ping:
+				if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+					return
+				}
+				if err := controller.Flush(); err != nil {
+					return
+				}
 			case event, ok := <-messages:
 				if !ok {
 					return
@@ -71,9 +92,10 @@ func handler(ctx context.Context, db *sql.DB) http.Handler {
 			}
 		}
 	})
-	twitch.Register(ctx, mux, db, address)
+	tw := twitch.Register(ctx, mux, db, address)
 	settings.Register(mux, db, bus)
 	chat.Register(mux, bus)
+	chat.RegisterLive(ctx, mux, bus, tw)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		readOnly := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
 		callback := r.Host == "localhost:8787" && r.URL.Path == twitch.Callback && r.Method == http.MethodGet

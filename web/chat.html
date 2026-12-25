@@ -3,43 +3,165 @@
 <meta charset="utf-8">
 <title>Чат</title>
 <style>
-body { margin:0; color:white; font:20px/1.4 "Segoe UI",sans-serif }
-main { display:flex; flex-direction:column; justify-content:end; height:100vh; overflow:hidden }
-p { margin:6px; padding:12px 16px; background:#13131deb; border-radius:14px; overflow-wrap:anywhere }
-b { color:#abf2d0 }
+  body {
+    margin: 0;
+    color: white;
+    font: 20px/1.4 "Segoe UI", sans-serif;
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+    justify-content: end;
+    height: 100vh;
+    overflow: hidden;
+  }
+  p {
+    margin: 6px;
+    padding: 12px 16px;
+    background: #13131deb;
+    border-radius: 14px;
+    overflow-wrap: anywhere;
+  }
+  .author {
+    color: #abf2d0;
+  }
+  .text {
+    white-space: pre-wrap;
+  }
+  .kind-action .text {
+    font-style: italic;
+  }
+  .kind-system {
+    border: 1px solid #44414e;
+  }
+  .kind-system .author {
+    color: #c9a8ff;
+  }
+  .reply {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 0.78em;
+    color: #c3becd;
+    white-space: pre-wrap;
+  }
 </style>
 <main aria-live="polite"></main>
 <script>
-const chat = document.querySelector('main')
-const events = new EventSource('/events')
-function applySettings(data) {
-  if (Number.isInteger(data.fontSize) && data.fontSize >= 12 && data.fontSize <= 64) {
-    document.body.style.fontSize = `${data.fontSize}px`
+  const chat = document.querySelector('main')
+  const events = new EventSource('/events')
+  const hexColor = /^#[0-9a-fA-F]{6}$/
+  const validKinds = new Set(['chat', 'action', 'system'])
+
+  function applySettings(data) {
+    if (data && Number.isInteger(data.fontSize) && data.fontSize >= 12 && data.fontSize <= 64) {
+      document.body.style.fontSize = `${data.fontSize}px`
+    }
   }
-}
-let revision = 0
-events.onopen = async () => {
-  const initial = ++revision
-  try {
-    const response = await fetch('/settings', { cache: 'no-store' })
-    if (!response.ok) throw new Error(response.status)
-    const data = await response.json()
-    if (initial === revision) applySettings(data)
-  } catch (error) {
-    console.error('Не удалось загрузить настройки чата', error)
+
+  function parseMessage(raw) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && typeof parsed.text === 'string') {
+        return parsed
+      }
+    } catch {
+      // Fallback to plain text if an older event string arrives.
+    }
+    return { author: 'Demo', text: String(raw), kind: 'chat' }
   }
-}
-events.addEventListener('settings', event => {
-  revision++
-  applySettings(JSON.parse(event.data))
-})
-events.onmessage = event => {
-  const line = document.createElement('p')
-  const author = document.createElement('b')
-  author.textContent = 'Demo  ·  '
-  line.append(author, event.data)
-  chat.append(line)
-  if (chat.childElementCount > 20) chat.firstChild.remove()
-}
+
+  let revision = 0
+  events.onopen = async () => {
+    const initial = ++revision
+    try {
+      const response = await fetch('/settings', { cache: 'no-store' })
+      if (!response.ok) throw new Error(response.status)
+      const data = await response.json()
+      if (initial === revision) applySettings(data)
+    } catch (error) {
+      console.error('Не удалось загрузить настройки чата', error)
+    }
+  }
+
+  events.addEventListener('settings', event => {
+    revision++
+    try {
+      applySettings(JSON.parse(event.data))
+    } catch (error) {
+      console.error('Не удалось применить настройки чата', error)
+    }
+  })
+
+  events.addEventListener('chat.delete', event => {
+    try {
+      const data = JSON.parse(event.data)
+      if (!data || typeof data !== 'object') return
+      const targetId = typeof data.messageId === 'string' && data.messageId ? data.messageId : ''
+      const targetLogin = typeof data.login === 'string' && data.login ? data.login.toLowerCase() : ''
+      if (!targetId && !targetLogin) return
+      for (const el of Array.from(chat.children)) {
+        if ((targetId && el.dataset.id === targetId) || (targetLogin && el.dataset.login === targetLogin)) {
+          el.remove()
+        }
+      }
+    } catch (error) {
+      console.error('Не удалось обработать удаление сообщения', error)
+    }
+  })
+
+  events.addEventListener('chat.clear', () => {
+    chat.replaceChildren()
+  })
+
+  events.addEventListener('chat.status', event => {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'chat.status', data: event.data }, location.origin)
+    }
+  })
+
+  events.onerror = () => {
+    if (events.readyState === EventSource.CLOSED) {
+      console.error('Поток событий чата закрыт')
+    }
+  }
+
+  events.onmessage = event => {
+    const msg = parseMessage(event.data)
+    const kind = validKinds.has(msg.kind) ? msg.kind : 'chat'
+    const line = document.createElement('p')
+    line.className = `kind-${kind}`
+    if (typeof msg.id === 'string' && msg.id) {
+      line.dataset.id = msg.id
+    }
+    if (typeof msg.login === 'string' && msg.login) {
+      line.dataset.login = msg.login.toLowerCase()
+    }
+
+    if (msg.replyTo && typeof msg.replyTo === 'object' && typeof msg.replyTo.author === 'string' && msg.replyTo.author) {
+      const reply = document.createElement('span')
+      reply.className = 'reply'
+      const body = typeof msg.replyTo.text === 'string' ? msg.replyTo.text : ''
+      reply.textContent = body ? `↳ ${msg.replyTo.author}: ${body}` : `↳ ${msg.replyTo.author}`
+      line.append(reply)
+    }
+
+    const author = document.createElement('b')
+    author.className = 'author'
+    if (typeof msg.color === 'string' && hexColor.test(msg.color)) {
+      author.style.color = msg.color
+    }
+    const name = typeof msg.author === 'string' && msg.author ? msg.author : 'Demo'
+    author.textContent = kind === 'action' ? `${name} ` : `${name}  ·  `
+
+    const text = document.createElement('span')
+    text.className = 'text'
+    text.textContent = msg.text
+
+    line.append(author, text)
+    chat.append(line)
+    while (chat.childElementCount > 20 && chat.firstElementChild) {
+      chat.firstElementChild.remove()
+    }
+  }
 </script>
 </html>
