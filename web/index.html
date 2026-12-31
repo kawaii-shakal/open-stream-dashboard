@@ -602,7 +602,9 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
 #panel-credits .field > input,
 #panel-credits .field > select,
 #panel-polls .field > input,
-#panel-polls .field > select { flex: 0 0 auto; }
+#panel-polls .field > select,
+#panel-backups .field > input,
+#panel-backups .field > select { flex: 0 0 auto; }
 .counter-preview-frame {
   width: 100%;
   height: 140px;
@@ -659,6 +661,7 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
       <button id="tab-overlays" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-overlays">Спец-оверлеи</button>
       <button id="tab-credits" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-credits">Титры и итоги</button>
       <button id="tab-polls" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-polls">Опросы и ставки</button>
+      <button id="tab-backups" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-backups">Бэкапы и перенос</button>
       <button id="tab-settings" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-settings">Настройки</button>
     </div>
     <div class="sidebar-footer">
@@ -3253,6 +3256,57 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
       <ul id="pl-theme-list" class="alerts-rule-list"></ul>
     </section>
   </div>
+  <div id="panel-backups" role="tabpanel" aria-labelledby="tab-backups" hidden>
+    <section aria-labelledby="bk-main-heading">
+      <div class="row" style="justify-content:space-between;">
+        <h2 id="bk-main-heading" style="margin:0;">Резервные копии и перенос на другой ПК</h2>
+        <span class="don-badge">ZIP + SHA-256</span>
+      </div>
+      <p id="bk-dir" class="meta">Загружаем папку архивов…</p>
+      <p class="hint">Снимки базы создаются безопасно через <code>VACUUM INTO</code>. Автоматические копии делаются раз в сутки (хранятся последние 10).</p>
+      <div class="field-grid section-spacer">
+        <label class="field" for="bk-note">
+          Заметка к копии (необязательно)
+          <input id="bk-note" type="text" maxlength="160" placeholder="Перед обновлением тем">
+        </label>
+      </div>
+      <div class="row section-spacer">
+        <button id="bk-create-local" class="button-primary" type="button">Создать локальную копию</button>
+        <button id="bk-create-portable" class="button-secondary" type="button">Создать переносимый архив (без секретов)</button>
+      </div>
+      <p id="bk-status" class="status" role="status"></p>
+      <div id="bk-reauth-banner" class="tts-warning section-spacer" role="status" hidden>
+        <strong>Перенос завершён: подключите заново защищённые ключи</strong>
+        <p class="hint" style="margin:6px 0;">В переносимый архив намеренно не включаются секреты, привязанные к Windows DPAPI.</p>
+        <ul id="bk-reauth-list" style="margin:4px 0 0;padding-left:20px;"></ul>
+      </div>
+    </section>
+
+    <section aria-labelledby="bk-sections-heading">
+      <div class="row" style="justify-content:space-between;">
+        <h2 id="bk-sections-heading" style="margin:0;">Разделы для восстановления</h2>
+        <div class="row">
+          <button id="bk-select-all" class="chip-btn" type="button">Выбрать все</button>
+          <button id="bk-select-none" class="chip-btn" type="button">Снять все</button>
+        </div>
+      </div>
+      <p class="hint">Перед любым восстановлением автоматически сохраняется страховочная копия текущего состояния и проверяются контрольные суммы архива.</p>
+      <div id="bk-sections-grid" class="field-grid section-spacer"></div>
+    </section>
+
+    <section aria-labelledby="bk-upload-heading">
+      <h2 id="bk-upload-heading">Восстановить из внешнего ZIP-архива</h2>
+      <form id="bk-upload-form" class="row">
+        <input id="bk-upload-file" type="file" accept=".zip" aria-label="ZIP-архив резервной копии">
+        <button type="submit" class="button-secondary">Загрузить и восстановить</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="bk-list-heading">
+      <h2 id="bk-list-heading">Сохранённые архивы</h2>
+      <ul id="bk-list" class="alerts-rule-list"></ul>
+    </section>
+  </div>
   <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
     <section aria-labelledby="ui-settings-title">
       <h2 id="ui-settings-title">Интерфейс и первый запуск</h2>
@@ -3392,7 +3446,8 @@ const osdSSETopics = [
   'counter.updated', 'counter.deleted', 'counter.zero',
   'overlay.endstream', 'overlay.raid',
   'credits.play', 'credits.stop', 'credits.settings',
-  'polls.state'
+  'polls.state',
+  'backup.updated', 'backup.restored'
 ]
 function dispatchOSDTopic(topic, data) {
   if (topic === 'chat.status') {
@@ -3449,5 +3504,6 @@ for (const tab of tabs) {
 <script src="/overlays.js"></script>
 <script src="/credits.js"></script>
 <script src="/polls.js"></script>
+<script src="/backups.js"></script>
 <script src="/onboarding.js"></script>
 </html>

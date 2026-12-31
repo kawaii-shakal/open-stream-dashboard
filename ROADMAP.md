@@ -313,10 +313,10 @@ Build a free, local-first, open-source (`AGPL-3.0-only`) Windows streamer dashbo
 - **Storage / Scopes:** Backup archives under app data dir `backups/` (manifest + consistent SQLite snapshot + custom themes/media); no new Twitch scopes.
 - **Depends on:** Phase 0 (extended automatically as new tables/media dirs land)
 - **Deliverables:**
-  - [ ] Snapshot SQLite safely using `VACUUM INTO` (no live file corruption) and bundle custom themes/media with a JSON manifest and checksums.
-  - [ ] Run daily automatic backups keeping the last 10 archives, plus one-click manual backup creation.
-  - [ ] Support selective section restore (settings, chat history, donations, counters, themes, etc.) with pre-restore safety snapshot.
-  - [ ] Exclude machine-bound DPAPI-encrypted secrets from portable exports and prompt users to re-authenticate cleanly on a new PC.
+  - [x] Snapshot SQLite safely using `VACUUM INTO` (no live file corruption) and bundle custom themes/media with a JSON manifest and checksums.
+  - [x] Run daily automatic backups keeping the last 10 archives, plus one-click manual backup creation.
+  - [x] Support selective section restore (settings, chat history, donations, counters, themes, etc.) with pre-restore safety snapshot.
+  - [x] Exclude machine-bound DPAPI-encrypted secrets from portable exports and prompt users to re-authenticate cleanly on a new PC.
 - **Done when:** Backup/restore round-trip test preserves selected tables while skipping unselected ones and verifies archive checksums before applying.
 
 ---
@@ -435,7 +435,7 @@ Build a free, local-first, open-source (`AGPL-3.0-only`) Windows streamer dashbo
 | 3.3 | Stream-End Countdown & Raid Overlay | `overlays`, `obs`, `donations`, `bot` | `/overlay/end-stream`, `/overlay/raid` | — | 2.1, 3.1, 3.2 | Done |
 | 3.4 | End-of-Stream Credits & Image Export | `credits`, `chat`, `donations`, `storage` | `/overlay/credits` | — | 1.3, 2.1, 3.1 | Done |
 | 3.5 | Live Twitch Polls & Predictions | `polls`, `twitch` | `/overlay/polls` | `+channel:read:polls`, `channel:read:predictions` | 1.4, 2.1 | Done |
-| 3.6 | Backups, Restore & Portability | `backup`, `storage` | Dashboard Backups tab | — | 0 | Planned |
+| 3.6 | Backups, Restore & Portability | `backup`, `storage` | Dashboard Backups tab | — | 0 | Done |
 | 4.1 | Quote Book & Media Queue | `media`, `twitch`, `obs`, `bot`, `storage` | `/overlay/media`, `/dock/media` | `+channel:manage:redemptions` | 1.6, 2.1, 3.1 | Planned |
 | 4.2 | Viewer Achievements System | `achievements`, `bot`, `storage` | `/overlay/achievements` | — | 1.3, 1.6, 2.1 | Planned |
 | 4.3 | Collectible Card Gacha | `gacha`, `themes`, `achievements`, `twitch`, `storage` | `/overlay/gacha`, `/gacha/collections` | opt. `channel:manage:redemptions` | 1.4, 2.1, 4.2 | Planned |

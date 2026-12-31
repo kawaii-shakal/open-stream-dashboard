@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/alerts"
+	"github.com/kawaii-shakal/open-stream-dashboard/internal/backup"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/bot"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/chat"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/counters"
@@ -274,6 +275,10 @@ func newHandler(ctx context.Context, db *sql.DB, pingInterval time.Duration) htt
 	})
 	themes.RegisterNamespace(mux, "/polls/themes", "/themes/polls", pollThemeStore, func(ctx context.Context, slug string) {
 		_ = pollsSvc.ResetTheme(ctx, slug)
+	})
+	backup.Register(ctx, mux, db, bus, backup.Options{
+		DataDir:    dbDataDir(db),
+		AppVersion: appVersion,
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		readOnly := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions

@@ -1146,3 +1146,50 @@ func TestPollsRoutesHostAndOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupRoutesHostAndOrigin(t *testing.T) {
+	db, err := storage.Open(filepath.Join(t.TempDir(), "backups.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	server := handler(ctx, db)
+
+	for _, tc := range []struct {
+		method, url, body, origin string
+		want                      int
+	}{
+		{http.MethodGet, "http://evil.example/backups", "", "", http.StatusForbidden},
+		{http.MethodGet, "http://" + address + "/backups", "", "", http.StatusOK},
+		{http.MethodPost, "http://" + address + "/backups/create", `{"note":"x"}`, "", http.StatusForbidden},
+		{http.MethodPost, "http://" + address + "/backups/create", `{"note":"x"}`, "http://evil.example", http.StatusForbidden},
+		{http.MethodPost, "http://" + address + "/backups/restore", `{"backupId":"backup-missing"}`, "", http.StatusForbidden},
+		{http.MethodPost, "http://" + address + "/backups/restore", `{"backupId":"backup-missing"}`, "http://evil.example", http.StatusForbidden},
+		{http.MethodGet, "http://evil.example/backups/backup-missing/download", "", "", http.StatusForbidden},
+		{http.MethodGet, "http://" + address + "/backups/backup-missing/download", "", "", http.StatusNotFound},
+		{http.MethodDelete, "http://" + address + "/backups/backup-missing", "", "", http.StatusForbidden},
+		{http.MethodDelete, "http://" + address + "/backups/backup-missing", "", "http://evil.example", http.StatusForbidden},
+		{http.MethodDelete, "http://" + address + "/backups/backup-missing", "", "http://" + address, http.StatusNotFound},
+	} {
+		req := httptest.NewRequest(tc.method, tc.url, strings.NewReader(tc.body))
+		if tc.origin != "" {
+			req.Header.Set("Origin", tc.origin)
+		}
+		w := httptest.NewRecorder()
+		server.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("%s %s (origin=%q) = %d, want %d (body=%s)", tc.method, tc.url, tc.origin, w.Code, tc.want, w.Body.String())
+		}
+	}
+
+	// Valid loopback create + download + delete cycle.
+	cr := httptest.NewRequest(http.MethodPost, "http://"+address+"/backups/create", strings.NewReader(`{"note":"smoke"}`))
+	cr.Header.Set("Origin", "http://"+address)
+	cw := httptest.NewRecorder()
+	server.ServeHTTP(cw, cr)
+	if cw.Code != http.StatusCreated {
+		t.Fatalf("POST /backups/create = %d (%s)", cw.Code, cw.Body.String())
+	}
+}
