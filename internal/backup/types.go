@@ -108,6 +108,12 @@ var allSections = []SectionInfo{
 		Tables:      []string{"quotes", "media_items", "media_queue"},
 	},
 	{
+		ID:          "achievements",
+		Label:       "Достижения зрителей",
+		Description: "Каталог достижений и разблокировки зрителей",
+		Tables:      []string{"achievements", "viewer_achievements"},
+	},
+	{
 		ID:          "themes",
 		Label:       "Пользовательские темы",
 		Description: "Загруженные ZIP-темы для чата, сбора, счётчиков и опросов",

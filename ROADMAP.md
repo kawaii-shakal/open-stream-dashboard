@@ -345,10 +345,10 @@ Build a free, local-first, open-source (`AGPL-3.0-only`) Windows streamer dashbo
 - **Storage / Scopes:** SQLite `achievements`, `viewer_achievements` tables; no new Twitch scopes.
 - **Depends on:** 1.3, 1.6, 2.1
 - **Deliverables:**
-  - [ ] Implement event-driven rule engine evaluating chat counts, donations, raids, subs, bits, and optional gacha pulls (hooked in 4.3).
-  - [ ] Ship ~50–60 built-in achievements plus a custom builder (condition, threshold, title, description, emoji/image, tier bronze/silver/gold, secret flag, optional bonus reward).
-  - [ ] Compute rarity percentage across active viewers (excluding bots) and add one-click retroactive recalculation from stored SQLite history.
-  - [ ] Build queued `/overlay/achievements` toast notifications (position, duration, sound, font, colors), chat announcements, `!achievements` bot command, and optional static HTML/JSON export.
+  - [x] Implement event-driven rule engine evaluating chat counts, donations, raids, subs, bits, and optional gacha pulls (hooked in 4.3).
+  - [x] Ship ~50–60 built-in achievements plus a custom builder (condition, threshold, title, description, emoji/image, tier bronze/silver/gold, secret flag, optional bonus reward).
+  - [x] Compute rarity percentage across active viewers (excluding bots) and add one-click retroactive recalculation from stored SQLite history.
+  - [x] Build queued `/overlay/achievements` toast notifications (position, duration, sound, font, colors), chat announcements, `!achievements` bot command, and optional static HTML/JSON export.
 - **Done when:** Rule evaluator is idempotent (no duplicate unlocks on recalculate) and bot accounts never earn or skew rarity percentages.
 
 ### 4.3 Collectible Card Gacha
@@ -437,7 +437,7 @@ Build a free, local-first, open-source (`AGPL-3.0-only`) Windows streamer dashbo
 | 3.5 | Live Twitch Polls & Predictions | `polls`, `twitch` | `/overlay/polls` | `+channel:read:polls`, `channel:read:predictions` | 1.4, 2.1 | Done |
 | 3.6 | Backups, Restore & Portability | `backup`, `storage` | Dashboard Backups tab | — | 0 | Done |
 | 4.1 | Quote Book & Media Queue | `media`, `twitch`, `obs`, `bot`, `storage` | `/overlay/media`, `/dock/media` | `+channel:manage:redemptions` | 1.6, 2.1, 3.1 | Done |
-| 4.2 | Viewer Achievements System | `achievements`, `bot`, `storage` | `/overlay/achievements` | — | 1.3, 1.6, 2.1 | Planned |
+| 4.2 | Viewer Achievements System | `achievements`, `bot`, `storage` | `/overlay/achievements` | — | 1.3, 1.6, 2.1 | Done |
 | 4.3 | Collectible Card Gacha | `gacha`, `themes`, `achievements`, `twitch`, `storage` | `/overlay/gacha`, `/gacha/collections` | opt. `channel:manage:redemptions` | 1.4, 2.1, 4.2 | Planned |
 | 4.4 | AI Assistant & Media Generation | `ai`, `tts`, `bot`, `storage` | `/overlay/ai`, `/dock/ai` | — | 1.6, 1.7, 2.1, 3.1 | Planned |
 | 4.5 | Schedule, Auto-Category & Announcements | `schedule`, `ai`, `twitch`, `storage` | Dashboard Schedule & Social tab | `+channel:manage:schedule`, `channel:manage:broadcast` | 1.4, 2.1 | Planned |

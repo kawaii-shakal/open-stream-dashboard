@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kawaii-shakal/open-stream-dashboard/internal/achievements"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/alerts"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/backup"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/bot"
@@ -159,6 +160,10 @@ func newHandler(ctx context.Context, db *sql.DB, pingInterval time.Duration) htt
 	if err != nil {
 		panic(err)
 	}
+	achievementsHTML, err := fs.ReadFile(files, "achievements.html")
+	if err != nil {
+		panic(err)
+	}
 	mux := http.NewServeMux()
 	bus := new(events.Bus)
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
@@ -271,7 +276,7 @@ func newHandler(ctx context.Context, db *sql.DB, pingInterval time.Duration) htt
 		Chat:             botSvc,
 		BroadcasterLogin: botSvc.BroadcasterLogin,
 	})
-	credits.Register(ctx, mux, db, bus, credits.Options{
+	creditsSvc := credits.Register(ctx, mux, db, bus, credits.Options{
 		DataDir:          dbDataDir(db),
 		OverlayHTML:      creditsHTML,
 		Bots:             chatSvc.Bots(),
@@ -295,6 +300,12 @@ func newHandler(ctx context.Context, db *sql.DB, pingInterval time.Duration) htt
 		DockHTML:         dockMediaHTML,
 		BroadcasterLogin: botSvc.BroadcasterLogin,
 	})
+	achSvc := achievements.Register(ctx, mux, db, bus, botSvc, achievements.Options{
+		OverlayHTML: achievementsHTML,
+		Bots:        chatSvc.Bots(),
+		Chat:        botSvc,
+	})
+	creditsSvc.AddExtraProvider(achSvc)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		readOnly := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
 		callback := r.Host == "localhost:8787" && r.URL.Path == twitch.Callback && r.Method == http.MethodGet

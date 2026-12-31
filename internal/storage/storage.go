@@ -473,6 +473,36 @@ var baseMigrations = []Migration{
 		);
 		CREATE INDEX IF NOT EXISTS idx_media_queue_status_id ON media_queue (status, id ASC);`,
 	},
+	{
+		Version: 18,
+		SQL: `CREATE TABLE IF NOT EXISTS achievements (
+			id              TEXT PRIMARY KEY,
+			title           TEXT NOT NULL,
+			description     TEXT NOT NULL DEFAULT '',
+			icon            TEXT NOT NULL DEFAULT '🏆',
+			condition_type  TEXT NOT NULL,
+			threshold       REAL NOT NULL DEFAULT 1,
+			keyword         TEXT NOT NULL DEFAULT '',
+			tier            TEXT NOT NULL DEFAULT 'bronze',
+			secret          INTEGER NOT NULL DEFAULT 0,
+			bonus_reward    TEXT NOT NULL DEFAULT '',
+			enabled         INTEGER NOT NULL DEFAULT 1,
+			built_in        INTEGER NOT NULL DEFAULT 0,
+			created_at      TEXT NOT NULL,
+			updated_at      TEXT NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS viewer_achievements (
+			achievement_id TEXT NOT NULL,
+			viewer_login   TEXT NOT NULL,
+			viewer_name    TEXT NOT NULL DEFAULT '',
+			progress       REAL NOT NULL DEFAULT 0,
+			unlocked_at    TEXT NOT NULL,
+			PRIMARY KEY (achievement_id, viewer_login)
+		);
+		CREATE INDEX IF NOT EXISTS idx_viewer_achievements_viewer ON viewer_achievements (viewer_login);
+		CREATE INDEX IF NOT EXISTS idx_viewer_achievements_unlocked ON viewer_achievements (unlocked_at DESC);`,
+	},
 }
 
 func Open(path string) (*sql.DB, error) {

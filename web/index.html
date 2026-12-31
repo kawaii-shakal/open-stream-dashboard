@@ -606,7 +606,9 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
 #panel-backups .field > input,
 #panel-backups .field > select,
 #panel-media .field > input,
-#panel-media .field > select { flex: 0 0 auto; }
+#panel-media .field > select,
+#panel-achievements .field > input,
+#panel-achievements .field > select { flex: 0 0 auto; }
 .counter-preview-frame {
   width: 100%;
   height: 140px;
@@ -642,6 +644,13 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
   border-radius: 12px;
   background: transparent;
 }
+.achievements-preview-frame {
+  width: 100%;
+  height: 170px;
+  border: 1px dashed rgba(255, 255, 255, .18);
+  border-radius: 12px;
+  background: transparent;
+}
 .obs-preset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -672,6 +681,7 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
       <button id="tab-polls" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-polls">Опросы и ставки</button>
       <button id="tab-backups" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-backups">Бэкапы и перенос</button>
       <button id="tab-media" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-media">Цитаты и медиа</button>
+      <button id="tab-achievements" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-achievements">Достижения</button>
       <button id="tab-settings" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-settings">Настройки</button>
     </div>
     <div class="sidebar-footer">
@@ -3517,6 +3527,182 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
       <ul id="mq-asset-list" class="alerts-rule-list"></ul>
     </section>
   </div>
+  <div id="panel-achievements" role="tabpanel" aria-labelledby="tab-achievements" hidden>
+    <section aria-labelledby="ach-main-heading">
+      <div class="row" style="justify-content:space-between;">
+        <h2 id="ach-main-heading" style="margin:0;">Достижения зрителей</h2>
+        <span class="don-badge">520×140</span>
+      </div>
+      <p id="ach-summary" class="status" role="status">Загружаем достижения…</p>
+      <iframe id="ach-preview-frame" class="achievements-preview-frame section-spacer" src="/overlay/achievements?preview=1" title="Предпросмотр уведомлений о достижениях"></iframe>
+      <div class="row section-spacer">
+        <button id="ach-recalc" class="button-primary" type="button">Пересчитать историю</button>
+        <button id="ach-test" class="chip-btn" type="button">Тест уведомления</button>
+        <button id="ach-add-obs" class="chip-btn" type="button">+ Добавить в OBS (520×140)</button>
+        <button id="ach-copy-url" class="chip-btn" type="button">Копировать ссылку</button>
+        <a class="chip-btn" href="/achievements/export?format=json" download="achievements.json">Экспорт JSON</a>
+        <a class="chip-btn" href="/achievements/export?format=html" download="achievements.html">Экспорт HTML</a>
+      </div>
+      <p id="ach-action-status" class="hint" role="status">Команда в чате: <code>!achievements</code> или <code>!achievements @ник</code></p>
+    </section>
+
+    <section aria-labelledby="ach-settings-heading">
+      <h2 id="ach-settings-heading">Настройки оверлея и анонсов</h2>
+      <form id="ach-settings-form">
+        <div class="field-grid">
+          <label class="field" for="ach-position">
+            Позиция уведомления
+            <select id="ach-position">
+              <option value="bottom-right">Снизу справа</option>
+              <option value="bottom-left">Снизу слева</option>
+              <option value="top-right">Сверху справа</option>
+              <option value="top-left">Сверху слева</option>
+            </select>
+          </label>
+          <label class="field" for="ach-duration">
+            Длительность (мс)
+            <input id="ach-duration" type="number" min="2000" max="20000" step="500" value="5500">
+          </label>
+          <label class="field" for="ach-sound">
+            Звук открытия
+            <select id="ach-sound">
+              <option value="levelup">Level Up</option>
+              <option value="fanfare">Фанфары</option>
+              <option value="chime">Колокольчик (chime)</option>
+              <option value="bell">Звон (bell)</option>
+              <option value="gong">Гонг</option>
+              <option value="none">Без звука</option>
+            </select>
+          </label>
+          <label class="field" for="ach-volume">
+            Громкость (0–1)
+            <input id="ach-volume" type="number" min="0" max="1" step="0.05" value="0.75">
+          </label>
+          <label class="field" for="ach-font">
+            Шрифт
+            <select id="ach-font">
+              <option value="system">Системный</option>
+              <option value="display">Акцентный</option>
+              <option value="serif">С засечками</option>
+              <option value="mono">Моноширинный</option>
+            </select>
+          </label>
+          <label class="field" for="ach-accent">
+            Цвет акцента
+            <input id="ach-accent" type="color" value="#abf2d0">
+          </label>
+          <label class="field" for="ach-text-color">
+            Цвет текста
+            <input id="ach-text-color" type="color" value="#f2eff8">
+          </label>
+          <label class="field" for="ach-bg-color">
+            Цвет фона
+            <input id="ach-bg-color" type="color" value="#15141e">
+          </label>
+        </div>
+        <div class="row section-spacer">
+          <label class="row"><input id="ach-enabled" type="checkbox" checked> Включить оверлей уведомлений</label>
+          <label class="row"><input id="ach-announce" type="checkbox"> Анонсировать открытия в чат</label>
+        </div>
+        <label class="field section-spacer" for="ach-announce-tmpl">
+          Шаблон анонса (<code>{user}</code>, <code>{title}</code>, <code>{tier}</code>, <code>{rarity}</code>)
+          <input id="ach-announce-tmpl" type="text" maxlength="240" placeholder="🏆 {user} открыл достижение «{title}» ({rarity}% зрителей)!">
+        </label>
+        <div class="row section-spacer">
+          <button type="submit" class="button-primary">Сохранить настройки</button>
+          <span id="ach-settings-status" class="hint" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="ach-builder-heading">
+      <h2 id="ach-builder-heading">Конструктор своего достижения</h2>
+      <form id="ach-create-form">
+        <div class="field-grid">
+          <label class="field" for="ach-c-title">
+            Название
+            <input id="ach-c-title" type="text" maxlength="80" required placeholder="Победитель босса">
+          </label>
+          <label class="field" for="ach-c-desc">
+            Описание
+            <input id="ach-c-desc" type="text" maxlength="220" placeholder="Написать слово «победа» в чате">
+          </label>
+          <label class="field" for="ach-c-icon">
+            Эмодзи / иконка
+            <input id="ach-c-icon" type="text" maxlength="16" value="🏆">
+          </label>
+          <label class="field" for="ach-c-cond">
+            Условие
+            <select id="ach-c-cond">
+              <option value="chat_messages">Сообщений в чате</option>
+              <option value="chat_days">Дней активности в чате</option>
+              <option value="chat_first">Первый за день</option>
+              <option value="chat_length">Длина сообщения</option>
+              <option value="chat_emotes">Эмоутов в чате</option>
+              <option value="chat_keyword">Ключевое слово в чате</option>
+              <option value="donations_count">Количество донатов</option>
+              <option value="donations_total">Сумма донатов</option>
+              <option value="donation_single">Разовый донат</option>
+              <option value="subs_count">Количество подписок</option>
+              <option value="gifts_given">Подарено подписок</option>
+              <option value="bits_total">Bits всего</option>
+              <option value="raids_count">Количество рейдов</option>
+              <option value="raid_viewers">Зрителей в рейде</option>
+              <option value="follows">Фоллоу</option>
+              <option value="redemptions_count">Наград за баллы</option>
+              <option value="gacha_pulls">Открытий гачи</option>
+            </select>
+          </label>
+          <label class="field" for="ach-c-threshold">
+            Порог
+            <input id="ach-c-threshold" type="number" min="1" step="1" value="1" required>
+          </label>
+          <label class="field" for="ach-c-keyword">
+            Ключевое слово (для chat_keyword)
+            <input id="ach-c-keyword" type="text" maxlength="64" placeholder="победа">
+          </label>
+          <label class="field" for="ach-c-tier">
+            Редкость (уровень)
+            <select id="ach-c-tier">
+              <option value="bronze">Бронза</option>
+              <option value="silver">Серебро</option>
+              <option value="gold">Золото</option>
+            </select>
+          </label>
+          <label class="field" for="ach-c-bonus">
+            Бонусная награда (хук для гачи 4.3)
+            <input id="ach-c-bonus" type="text" maxlength="120" placeholder="1 бесплатный пак">
+          </label>
+        </div>
+        <div class="row section-spacer">
+          <label class="row"><input id="ach-c-secret" type="checkbox"> Секретное достижение</label>
+          <button type="submit" class="button-primary">Создать достижение</button>
+          <span id="ach-create-status" class="hint" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="ach-recent-heading">
+      <h2 id="ach-recent-heading">Недавние открытия</h2>
+      <ul id="ach-recent" class="alerts-rule-list"></ul>
+    </section>
+
+    <section aria-labelledby="ach-catalog-heading">
+      <div class="row" style="justify-content:space-between;">
+        <h2 id="ach-catalog-heading" style="margin:0;">Каталог достижений</h2>
+        <select id="ach-filter" aria-label="Фильтр достижений">
+          <option value="all">Все</option>
+          <option value="custom">Только свои</option>
+          <option value="unlocked">Открытые</option>
+          <option value="secret">Секретные</option>
+          <option value="gold">Золото</option>
+          <option value="silver">Серебро</option>
+          <option value="bronze">Бронза</option>
+        </select>
+      </div>
+      <ul id="ach-list" class="alerts-rule-list section-spacer"></ul>
+    </section>
+  </div>
   <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
     <section aria-labelledby="ui-settings-title">
       <h2 id="ui-settings-title">Интерфейс и первый запуск</h2>
@@ -3658,7 +3844,8 @@ const osdSSETopics = [
   'credits.play', 'credits.stop', 'credits.settings',
   'polls.state',
   'backup.updated', 'backup.restored',
-  'media.play', 'media.skip', 'media.queue', 'media.quotes', 'media.items', 'media.settings'
+  'media.play', 'media.skip', 'media.queue', 'media.quotes', 'media.items', 'media.settings',
+  'achievements.unlock', 'achievements.updated', 'achievements.settings'
 ]
 function dispatchOSDTopic(topic, data) {
   if (topic === 'chat.status') {
@@ -3717,5 +3904,6 @@ for (const tab of tabs) {
 <script src="/polls.js"></script>
 <script src="/backups.js"></script>
 <script src="/media.js"></script>
+<script src="/achievements.js"></script>
 <script src="/onboarding.js"></script>
 </html>
