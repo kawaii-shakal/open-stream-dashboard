@@ -331,10 +331,10 @@ Build a free, local-first, open-source (`AGPL-3.0-only`) Windows streamer dashbo
 - **Storage / Scopes:** SQLite `quotes`, `media_items`, `media_queue` tables; local assets under `media/library/`; progressive Twitch scope: `channel:manage:redemptions` (for creating/binding Channel Point rewards).
 - **Depends on:** 1.6, 2.1, 3.1
 - **Deliverables:**
-  - [ ] Implement SQLite quote book with search (text, author, submitter), moderation status (pending/approved/rejected), `!quote` submission command (approval queue or auto-approve), and random quote playback.
-  - [ ] Bind/create Twitch Channel Point rewards for media playback (image/GIF/video + sound + text), saving a quote, or showing a random quote.
-  - [ ] Route all media and quote popups through one serial playback queue with pause, skip, and free replay (no point deduction) available in both dashboard and OBS dock.
-  - [ ] Ship 6 visual presets: Classic, Card, Subtitles, Neon, Note, and Comic.
+  - [x] Implement SQLite quote book with search (text, author, submitter), moderation status (pending/approved/rejected), `!quote` submission command (approval queue or auto-approve), and random quote playback.
+  - [x] Bind/create Twitch Channel Point rewards for media playback (image/GIF/video + sound + text), saving a quote, or showing a random quote.
+  - [x] Route all media and quote popups through one serial playback queue with pause, skip, and free replay (no point deduction) available in both dashboard and OBS dock.
+  - [x] Ship 6 visual presets: Classic, Card, Subtitles, Neon, Note, and Comic.
 - **Done when:** Concurrent redemptions play serially without overlap, quote approval blocks unapproved items, and free replay works from `/dock/media`.
 
 ### 4.2 Viewer Achievements System
@@ -436,7 +436,7 @@ Build a free, local-first, open-source (`AGPL-3.0-only`) Windows streamer dashbo
 | 3.4 | End-of-Stream Credits & Image Export | `credits`, `chat`, `donations`, `storage` | `/overlay/credits` | — | 1.3, 2.1, 3.1 | Done |
 | 3.5 | Live Twitch Polls & Predictions | `polls`, `twitch` | `/overlay/polls` | `+channel:read:polls`, `channel:read:predictions` | 1.4, 2.1 | Done |
 | 3.6 | Backups, Restore & Portability | `backup`, `storage` | Dashboard Backups tab | — | 0 | Done |
-| 4.1 | Quote Book & Media Queue | `media`, `twitch`, `obs`, `bot`, `storage` | `/overlay/media`, `/dock/media` | `+channel:manage:redemptions` | 1.6, 2.1, 3.1 | Planned |
+| 4.1 | Quote Book & Media Queue | `media`, `twitch`, `obs`, `bot`, `storage` | `/overlay/media`, `/dock/media` | `+channel:manage:redemptions` | 1.6, 2.1, 3.1 | Done |
 | 4.2 | Viewer Achievements System | `achievements`, `bot`, `storage` | `/overlay/achievements` | — | 1.3, 1.6, 2.1 | Planned |
 | 4.3 | Collectible Card Gacha | `gacha`, `themes`, `achievements`, `twitch`, `storage` | `/overlay/gacha`, `/gacha/collections` | opt. `channel:manage:redemptions` | 1.4, 2.1, 4.2 | Planned |
 | 4.4 | AI Assistant & Media Generation | `ai`, `tts`, `bot`, `storage` | `/overlay/ai`, `/dock/ai` | — | 1.6, 1.7, 2.1, 3.1 | Planned |

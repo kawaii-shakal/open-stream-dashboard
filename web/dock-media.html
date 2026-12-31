@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OSD — Медиа-очередь</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #14131a;
+      --card: #1d1b26;
+      --border: rgba(255, 255, 255, .11);
+      --text: #f2eff8;
+      --muted: #a6a0b8;
+      --accent: #abf2d0;
+      --danger: #ff8c9e;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+    }
+    .dock {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    h1, h2 {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 6px 0;
+      border-top: 1px solid rgba(255, 255, 255, .07);
+    }
+    .item-row:first-child { border-top: 0; padding-top: 0; }
+    .meta { font-size: 11px; color: var(--muted); }
+    .title { font-weight: 600; overflow-wrap: anywhere; }
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #272433;
+      color: var(--text);
+      border-radius: 7px;
+      padding: 4px 8px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #343045; }
+    button.accent { background: var(--accent); color: #111613; border-color: transparent; }
+    button.danger { color: var(--danger); border-color: rgba(255, 140, 158, .35); }
+    .toast { min-height: 14px; font-size: 11px; color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="dock">
+    <h1>OSD — Медиа и цитаты</h1>
+    <div class="row">
+      <button id="dm-pause" class="accent" type="button">Пауза</button>
+      <button id="dm-skip" type="button">Пропустить</button>
+      <button id="dm-replay" type="button">Повторить</button>
+      <button id="dm-random" type="button">Случайная цитата</button>
+      <button id="dm-clear" class="danger" type="button">Очистить</button>
+    </div>
+    <p id="dm-toast" class="toast" role="status"></p>
+
+    <section class="card">
+      <h2>Сейчас играет</h2>
+      <div id="dm-current" class="meta">Очередь пуста.</div>
+    </section>
+
+    <section class="card">
+      <h2 id="dm-pending-head">На модерации (0)</h2>
+      <div id="dm-pending"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="dm-waiting-head">В очереди (0)</h2>
+      <div id="dm-waiting"></div>
+    </section>
+
+    <section class="card">
+      <h2>Недавние (бесплатный повтор)</h2>
+      <div id="dm-recent"></div>
+    </section>
+  </div>
+<script>
+(() => {
+  const pauseBtn = document.querySelector('#dm-pause')
+  const skipBtn = document.querySelector('#dm-skip')
+  const replayBtn = document.querySelector('#dm-replay')
+  const randomBtn = document.querySelector('#dm-random')
+  const clearBtn = document.querySelector('#dm-clear')
+  const toastEl = document.querySelector('#dm-toast')
+  const currentEl = document.querySelector('#dm-current')
+  const pendingHead = document.querySelector('#dm-pending-head')
+  const pendingEl = document.querySelector('#dm-pending')
+  const waitingHead = document.querySelector('#dm-waiting-head')
+  const waitingEl = document.querySelector('#dm-waiting')
+  const recentEl = document.querySelector('#dm-recent')
+
+  let paused = false
+
+  function clearEl(el) {
+    while (el.firstChild) el.removeChild(el.firstChild)
+  }
+
+  function say(msg) {
+    toastEl.textContent = msg
+  }
+
+  function renderQueue(q) {
+    if (!q) return
+    paused = Boolean(q.paused)
+    pauseBtn.textContent = paused ? 'Продолжить' : 'Пауза'
+    replayBtn.disabled = !q.hasReplay
+
+    clearEl(currentEl)
+    if (q.current) {
+      const t = document.createElement('div')
+      t.className = 'title'
+      t.textContent = q.current.title || '—'
+      const b = document.createElement('div')
+      b.className = 'meta'
+      b.textContent = q.current.body || ''
+      currentEl.append(t, b)
+    } else {
+      currentEl.textContent = paused ? 'Пауза. Ничего не воспроизводится.' : 'Ничего не воспроизводится.'
+    }
+
+    const waiting = Array.isArray(q.waiting) ? q.waiting : []
+    waitingHead.textContent = `В очереди (${waiting.length})`
+    clearEl(waitingEl)
+    if (!waiting.length) {
+      const d = document.createElement('div')
+      d.className = 'meta'
+      d.textContent = 'Пусто.'
+      waitingEl.appendChild(d)
+    } else {
+      for (const e of waiting) {
+        const row = document.createElement('div')
+        row.className = 'item-row'
+        const txt = document.createElement('div')
+        txt.className = 'title'
+        txt.textContent = `${e.title}: ${e.body || ''}`
+        row.appendChild(txt)
+        waitingEl.appendChild(row)
+      }
+    }
+
+    const recent = Array.isArray(q.recent) ? q.recent : []
+    clearEl(recentEl)
+    if (!recent.length) {
+      const d = document.createElement('div')
+      d.className = 'meta'
+      d.textContent = 'Истории пока нет.'
+      recentEl.appendChild(d)
+    } else {
+      for (const e of recent.slice(0, 8)) {
+        const row = document.createElement('div')
+        row.className = 'item-row'
+        const txt = document.createElement('div')
+        const title = document.createElement('div')
+        title.className = 'title'
+        title.textContent = e.title || 'Элемент'
+        const sub = document.createElement('div')
+        sub.className = 'meta'
+        sub.textContent = (e.body || '').slice(0, 60)
+        txt.append(title, sub)
+        const rep = document.createElement('button')
+        rep.type = 'button'
+        rep.textContent = 'Повторить'
+        rep.addEventListener('click', async () => {
+          const r = await fetch('/media/queue/replay', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ entryId: e.id })
+          })
+          say(r.ok ? 'Добавлено в очередь (бесплатный повтор).' : 'Не удалось повторить.')
+        })
+        row.append(txt, rep)
+        recentEl.appendChild(row)
+      }
+    }
+  }
+
+  function renderPending(quotes) {
+    pendingHead.textContent = `На модерации (${quotes.length})`
+    clearEl(pendingEl)
+    if (!quotes.length) {
+      const d = document.createElement('div')
+      d.className = 'meta'
+      d.textContent = 'Нет цитат на проверку.'
+      pendingEl.appendChild(d)
+      return
+    }
+    for (const q of quotes.slice(0, 10)) {
+      const row = document.createElement('div')
+      row.className = 'item-row'
+      const txt = document.createElement('div')
+      txt.className = 'title'
+      txt.textContent = `«${q.text}»${q.author ? ` — ${q.author}` : ''}`
+      const btns = document.createElement('div')
+      btns.className = 'row'
+      const ok = document.createElement('button')
+      ok.type = 'button'
+      ok.className = 'accent'
+      ok.textContent = '✓'
+      ok.title = 'Одобрить'
+      ok.addEventListener('click', async () => {
+        await fetch(`/quotes/${q.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'approved' })
+        })
+        say(`Цитата #${q.id} одобрена.`)
+        refresh()
+      })
+      const no = document.createElement('button')
+      no.type = 'button'
+      no.className = 'danger'
+      no.textContent = '✕'
+      no.title = 'Отклонить'
+      no.addEventListener('click', async () => {
+        await fetch(`/quotes/${q.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'rejected' })
+        })
+        say(`Цитата #${q.id} отклонена.`)
+        refresh()
+      })
+      btns.append(ok, no)
+      row.append(txt, btns)
+      pendingEl.appendChild(row)
+    }
+  }
+
+  async function refresh() {
+    try {
+      const [qr, pr] = await Promise.all([
+        fetch('/media/queue', { cache: 'no-store' }),
+        fetch('/quotes?status=pending', { cache: 'no-store' })
+      ])
+      if (qr.ok) renderQueue(await qr.json())
+      if (pr.ok) {
+        const pd = await pr.json()
+        renderPending(Array.isArray(pd.quotes) ? pd.quotes : [])
+      }
+    } catch {}
+  }
+
+  pauseBtn.addEventListener('click', async () => {
+    const r = await fetch('/media/queue/pause', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paused: !paused })
+    })
+    if (r.ok) {
+      renderQueue(await r.json())
+      say(!paused ? 'Очередь на паузе.' : 'Очередь продолжена.')
+    }
+  })
+  skipBtn.addEventListener('click', async () => {
+    const r = await fetch('/media/queue/skip', { method: 'POST' })
+    say(r.ok ? 'Пропущено.' : 'Ошибка.')
+  })
+  replayBtn.addEventListener('click', async () => {
+    const r = await fetch('/media/queue/replay', { method: 'POST', body: '{}' })
+    say(r.ok ? 'Бесплатный повтор поставлен в очередь.' : 'Нечего повторять.')
+  })
+  randomBtn.addEventListener('click', async () => {
+    const r = await fetch('/quotes/random', { method: 'POST' })
+    say(r.ok ? 'Случайная цитата в очереди.' : 'Нет одобренных цитат.')
+  })
+  clearBtn.addEventListener('click', async () => {
+    const r = await fetch('/media/queue/clear', { method: 'POST' })
+    if (r.ok) {
+      renderQueue(await r.json())
+      say('Ожидающая очередь очищена.')
+    }
+  })
+
+  refresh()
+  const stream = new EventSource('/events')
+  stream.addEventListener('media.queue', event => {
+    try { renderQueue(JSON.parse(event.data)) } catch {}
+  })
+  stream.addEventListener('media.quotes', refresh)
+})()
+</script>
+</body>
+</html>

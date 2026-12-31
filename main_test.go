@@ -1193,3 +1193,49 @@ func TestBackupRoutesHostAndOrigin(t *testing.T) {
 		t.Fatalf("POST /backups/create = %d (%s)", cw.Code, cw.Body.String())
 	}
 }
+
+func TestMediaAndQuotesRoutesHostAndOrigin(t *testing.T) {
+	db, err := storage.Open(filepath.Join(t.TempDir(), "media.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	server := handler(ctx, db)
+
+	for _, tc := range []struct {
+		method, url, body, origin string
+		want                      int
+	}{
+		{http.MethodGet, "http://evil.example/overlay/media", "", "", http.StatusForbidden},
+		{http.MethodGet, "http://evil.example/dock/media", "", "", http.StatusForbidden},
+		{http.MethodGet, "http://evil.example/quotes", "", "", http.StatusForbidden},
+		{http.MethodGet, "http://evil.example/media/items", "", "", http.StatusForbidden},
+		{http.MethodGet, "http://evil.example/media/queue", "", "", http.StatusForbidden},
+		{http.MethodGet, "http://" + address + "/overlay/media", "", "", http.StatusOK},
+		{http.MethodGet, "http://" + address + "/dock/media", "", "", http.StatusOK},
+		{http.MethodGet, "http://" + address + "/quotes", "", "", http.StatusOK},
+		{http.MethodGet, "http://" + address + "/media/items", "", "", http.StatusOK},
+		{http.MethodGet, "http://" + address + "/media/queue", "", "", http.StatusOK},
+		{http.MethodGet, "http://" + address + "/media/settings", "", "", http.StatusOK},
+		{http.MethodGet, "http://" + address + "/media/assets", "", "", http.StatusOK},
+		{http.MethodPost, "http://" + address + "/quotes", `{"text":"hi"}`, "", http.StatusForbidden},
+		{http.MethodPost, "http://" + address + "/quotes", `{"text":"hi"}`, "http://evil.example", http.StatusForbidden},
+		{http.MethodPost, "http://" + address + "/quotes", `{"text":"hi","status":"approved"}`, "http://" + address, http.StatusCreated},
+		{http.MethodPost, "http://" + address + "/media/queue/pause", `{}`, "http://evil.example", http.StatusForbidden},
+		{http.MethodPost, "http://" + address + "/media/queue/pause", `{"paused":true}`, "http://" + address, http.StatusOK},
+		{http.MethodPost, "http://" + address + "/media/queue/skip", `{}`, "http://" + address, http.StatusOK},
+		{http.MethodPost, "http://" + address + "/media/queue/replay", `{}`, "http://evil.example", http.StatusForbidden},
+	} {
+		req := httptest.NewRequest(tc.method, tc.url, strings.NewReader(tc.body))
+		if tc.origin != "" {
+			req.Header.Set("Origin", tc.origin)
+		}
+		w := httptest.NewRecorder()
+		server.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("%s %s (origin=%q) = %d, want %d (body=%s)", tc.method, tc.url, tc.origin, w.Code, tc.want, w.Body.String())
+		}
+	}
+}

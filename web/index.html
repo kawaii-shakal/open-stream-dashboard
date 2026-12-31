@@ -604,7 +604,9 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
 #panel-polls .field > input,
 #panel-polls .field > select,
 #panel-backups .field > input,
-#panel-backups .field > select { flex: 0 0 auto; }
+#panel-backups .field > select,
+#panel-media .field > input,
+#panel-media .field > select { flex: 0 0 auto; }
 .counter-preview-frame {
   width: 100%;
   height: 140px;
@@ -629,6 +631,13 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
 .polls-preview-frame {
   width: 100%;
   height: 300px;
+  border: 1px dashed rgba(255, 255, 255, .18);
+  border-radius: 12px;
+  background: transparent;
+}
+.media-preview-frame {
+  width: 100%;
+  height: 280px;
   border: 1px dashed rgba(255, 255, 255, .18);
   border-radius: 12px;
   background: transparent;
@@ -662,6 +671,7 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
       <button id="tab-credits" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-credits">Титры и итоги</button>
       <button id="tab-polls" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-polls">Опросы и ставки</button>
       <button id="tab-backups" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-backups">Бэкапы и перенос</button>
+      <button id="tab-media" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-media">Цитаты и медиа</button>
       <button id="tab-settings" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-settings">Настройки</button>
     </div>
     <div class="sidebar-footer">
@@ -3307,6 +3317,206 @@ input[type="file"] { flex: 1 1 240px; padding: 8px; }
       <ul id="bk-list" class="alerts-rule-list"></ul>
     </section>
   </div>
+  <div id="panel-media" role="tabpanel" aria-labelledby="tab-media" hidden>
+    <section aria-labelledby="mq-main-heading">
+      <div class="row" style="justify-content:space-between;">
+        <h2 id="mq-main-heading" style="margin:0;">Цитаты и медиа-очередь</h2>
+        <span class="don-badge">1920×1080</span>
+      </div>
+      <p id="mq-queue-status" class="status" role="status">Загружаем очередь…</p>
+      <form id="mq-upgrade-form" method="post" action="/twitch/upgrade" hidden>
+        <input type="hidden" name="scope" value="channel:manage:redemptions">
+        <button type="submit">Выдать право channel:manage:redemptions (для наград Twitch)</button>
+      </form>
+      <iframe id="mq-preview-frame" class="media-preview-frame section-spacer" src="/overlay/media?preview=1" title="Предпросмотр цитат и медиа"></iframe>
+      <div class="row section-spacer">
+        <button id="mq-pause" class="button-primary" type="button">Пауза</button>
+        <button id="mq-skip" class="chip-btn" type="button">Пропустить</button>
+        <button id="mq-replay" class="chip-btn" type="button">Повторить бесплатно</button>
+        <button id="mq-random" class="button-secondary" type="button">Случайная цитата</button>
+        <button id="mq-clear" class="button-danger" type="button">Очистить очередь</button>
+        <button id="mq-add-obs" class="chip-btn" type="button">+ Добавить в OBS (1920×1080)</button>
+        <button id="mq-copy-url" class="chip-btn" type="button">Копировать ссылку</button>
+      </div>
+      <p class="hint">OBS-док для стримера и модерации: <code>/dock/media</code></p>
+      <ul id="mq-waiting-list" class="alerts-rule-list"></ul>
+    </section>
+
+    <section aria-labelledby="mq-quotes-heading">
+      <h2 id="mq-quotes-heading">Цитатник</h2>
+      <form id="mq-quote-form">
+        <div class="field-grid">
+          <label class="field" for="mq-quote-text">
+            Текст цитаты
+            <input id="mq-quote-text" type="text" maxlength="400" required placeholder="Держите мой кофе!">
+          </label>
+          <label class="field" for="mq-quote-author">
+            Автор
+            <input id="mq-quote-author" type="text" maxlength="80" placeholder="Стример">
+          </label>
+          <label class="field" for="mq-quote-game">
+            Игра (необязательно)
+            <input id="mq-quote-game" type="text" maxlength="80" placeholder="Elden Ring">
+          </label>
+          <label class="field" for="mq-quote-status">
+            Статус
+            <select id="mq-quote-status">
+              <option value="pending">На модерации</option>
+              <option value="approved">Сразу одобрить</option>
+            </select>
+          </label>
+        </div>
+        <div class="row section-spacer">
+          <button type="submit" class="button-primary">Добавить цитату</button>
+        </div>
+      </form>
+      <div class="row section-spacer">
+        <input id="mq-quote-search" type="search" placeholder="Поиск по тексту, автору, зрителю…" aria-label="Поиск цитат">
+        <select id="mq-quote-filter" aria-label="Фильтр по статусу">
+          <option value="">Все статусы</option>
+          <option value="pending">На модерации</option>
+          <option value="approved">Одобренные</option>
+          <option value="rejected">Отклонённые</option>
+        </select>
+      </div>
+      <p id="mq-quote-msg" class="status" role="status"></p>
+      <ul id="mq-quote-list" class="alerts-rule-list"></ul>
+    </section>
+
+    <section aria-labelledby="mq-items-heading">
+      <h2 id="mq-items-heading">Медиа-попапы и привязки к баллам канала</h2>
+      <form id="mq-item-form">
+        <div class="field-grid">
+          <label class="field" for="mq-item-name">
+            Название
+            <input id="mq-item-name" type="text" maxlength="80" required placeholder="Мем-сигнал">
+          </label>
+          <label class="field" for="mq-item-action">
+            Действие
+            <select id="mq-item-action">
+              <option value="media">Показать медиа</option>
+              <option value="save_quote">Сохранить цитату</option>
+              <option value="random_quote">Случайная цитата</option>
+            </select>
+          </label>
+          <label class="field" for="mq-item-preset">
+            Стиль оформления
+            <select id="mq-item-preset">
+              <option value="classic">Классика</option>
+              <option value="card">Карточка</option>
+              <option value="subtitles">Субтитры</option>
+              <option value="neon">Неон</option>
+              <option value="note">Заметка</option>
+              <option value="comic">Комикс</option>
+            </select>
+          </label>
+          <label class="field" for="mq-item-media">
+            Изображение / GIF / видео
+            <select id="mq-item-media"><option value="">Без картинки/видео</option></select>
+          </label>
+          <label class="field" for="mq-item-sound">
+            Звук
+            <select id="mq-item-sound"><option value="">Без звука</option></select>
+          </label>
+          <label class="field" for="mq-item-template">
+            Шаблон текста ({user}, {input}, {title})
+            <input id="mq-item-template" type="text" maxlength="300" placeholder="{user}: {input}">
+          </label>
+          <label class="field" for="mq-item-dur">
+            Длительность (мс)
+            <input id="mq-item-dur" type="number" min="1500" max="60000" value="6000">
+          </label>
+          <label class="field" for="mq-item-vol">
+            Громкость (%)
+            <input id="mq-item-vol" type="number" min="0" max="100" value="85">
+          </label>
+          <label class="field" for="mq-item-reward-title">
+            Название награды Twitch
+            <input id="mq-item-reward-title" type="text" maxlength="120" placeholder="Мем на экран">
+          </label>
+          <label class="field advanced-only" for="mq-item-reward-id">
+            Reward ID (необязательно)
+            <input id="mq-item-reward-id" type="text" maxlength="120">
+          </label>
+        </div>
+        <div class="row section-spacer">
+          <button type="submit" class="button-primary">Добавить медиа-элемент</button>
+        </div>
+      </form>
+      <p id="mq-item-status" class="status" role="status"></p>
+      <ul id="mq-item-list" class="alerts-rule-list"></ul>
+    </section>
+
+    <section aria-labelledby="mq-settings-heading">
+      <h2 id="mq-settings-heading">Настройки цитат и команды !quote</h2>
+      <form id="mq-settings-form">
+        <div class="row options-row">
+          <label class="checkbox-row"><input id="mq-enabled" type="checkbox" checked>Включить очередь</label>
+          <label class="checkbox-row"><input id="mq-cmd-enabled" type="checkbox" checked>Команда !quote</label>
+        </div>
+        <div class="field-grid section-spacer">
+          <label class="field" for="mq-default-preset">
+            Стиль цитат по умолчанию
+            <select id="mq-default-preset">
+              <option value="classic">Классика</option>
+              <option value="card">Карточка</option>
+              <option value="subtitles">Субтитры</option>
+              <option value="neon">Неон</option>
+              <option value="note">Заметка</option>
+              <option value="comic">Комикс</option>
+            </select>
+          </label>
+          <label class="field" for="mq-moderation">
+            Модерация новых цитат
+            <select id="mq-moderation">
+              <option value="manual">Очередь на проверку</option>
+              <option value="auto">Автоодобрение</option>
+            </select>
+          </label>
+          <label class="field advanced-only" for="mq-cmd-role">
+            Кто может добавлять через !quote
+            <select id="mq-cmd-role">
+              <option value="everyone">Все зрители</option>
+              <option value="subscriber">Подписчики</option>
+              <option value="vip">VIP</option>
+              <option value="moderator">Модераторы</option>
+              <option value="broadcaster">Только стример</option>
+            </select>
+          </label>
+          <label class="field advanced-only" for="mq-quote-dur">
+            Длительность цитаты (мс)
+            <input id="mq-quote-dur" type="number" min="1500" max="60000" value="6000">
+          </label>
+          <label class="field advanced-only" for="mq-default-vol">
+            Громкость по умолчанию (%)
+            <input id="mq-default-vol" type="number" min="0" max="100" value="85">
+          </label>
+          <label class="field advanced-only" for="mq-save-rew-title">
+            Награда «Сохранить цитату»
+            <input id="mq-save-rew-title" type="text" maxlength="120" placeholder="Сохранить цитату">
+          </label>
+          <label class="field advanced-only" for="mq-rand-rew-title">
+            Награда «Случайная цитата»
+            <input id="mq-rand-rew-title" type="text" maxlength="120" placeholder="Случайная цитата">
+          </label>
+        </div>
+        <div class="row section-spacer">
+          <button type="submit" class="button-primary">Сохранить настройки</button>
+        </div>
+      </form>
+      <p id="mq-settings-status" class="status" role="status"></p>
+    </section>
+
+    <section class="advanced-only" aria-labelledby="mq-assets-heading">
+      <h2 id="mq-assets-heading">Библиотека медиафайлов (media/library/)</h2>
+      <form id="mq-asset-form" class="row">
+        <input id="mq-asset-file" type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.webm,.mp4,.mp3,.wav,.ogg" aria-label="Медиафайл библиотеки">
+        <button type="submit" class="button-secondary">Загрузить файл</button>
+      </form>
+      <p id="mq-asset-status" class="status" role="status"></p>
+      <ul id="mq-asset-list" class="alerts-rule-list"></ul>
+    </section>
+  </div>
   <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
     <section aria-labelledby="ui-settings-title">
       <h2 id="ui-settings-title">Интерфейс и первый запуск</h2>
@@ -3447,7 +3657,8 @@ const osdSSETopics = [
   'overlay.endstream', 'overlay.raid',
   'credits.play', 'credits.stop', 'credits.settings',
   'polls.state',
-  'backup.updated', 'backup.restored'
+  'backup.updated', 'backup.restored',
+  'media.play', 'media.skip', 'media.queue', 'media.quotes', 'media.items', 'media.settings'
 ]
 function dispatchOSDTopic(topic, data) {
   if (topic === 'chat.status') {
@@ -3505,5 +3716,6 @@ for (const tab of tabs) {
 <script src="/credits.js"></script>
 <script src="/polls.js"></script>
 <script src="/backups.js"></script>
+<script src="/media.js"></script>
 <script src="/onboarding.js"></script>
 </html>

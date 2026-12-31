@@ -22,19 +22,20 @@ import (
 )
 
 const (
-	Callback             = "/twitch/callback"
-	ScopeReadChat        = "user:read:chat"
-	ScopeWriteChat       = "user:write:chat"
-	ScopeReadRedemptions = "channel:read:redemptions"
-	ScopeReadFollowers   = "moderator:read:followers"
-	ScopeReadSubs        = "channel:read:subscriptions"
-	ScopeReadBits        = "bits:read"
-	ScopeReadPolls       = "channel:read:polls"
-	ScopeReadPredictions = "channel:read:predictions"
-	scope                = ScopeReadChat
-	issuer               = "https://id.twitch.tv/oauth2"
-	clientKey            = "twitch.client"
-	tokenKey             = "twitch.session"
+	Callback               = "/twitch/callback"
+	ScopeReadChat          = "user:read:chat"
+	ScopeWriteChat         = "user:write:chat"
+	ScopeReadRedemptions   = "channel:read:redemptions"
+	ScopeManageRedemptions = "channel:manage:redemptions"
+	ScopeReadFollowers     = "moderator:read:followers"
+	ScopeReadSubs          = "channel:read:subscriptions"
+	ScopeReadBits          = "bits:read"
+	ScopeReadPolls         = "channel:read:polls"
+	ScopeReadPredictions   = "channel:read:predictions"
+	scope                  = ScopeReadChat
+	issuer                 = "https://id.twitch.tv/oauth2"
+	clientKey              = "twitch.client"
+	tokenKey               = "twitch.session"
 )
 
 // DefaultClientID may be set at build time via -ldflags "-X github.com/kawaii-shakal/open-stream-dashboard/internal/twitch.DefaultClientID=..."
@@ -45,13 +46,14 @@ var (
 	ErrNotConnected = errors.New("twitch not connected")
 	validID         = regexp.MustCompile(`^[a-zA-Z0-9]{10,64}$`)
 	upgradeScopes   = map[string]bool{
-		ScopeWriteChat:       true,
-		ScopeReadRedemptions: true,
-		ScopeReadFollowers:   true,
-		ScopeReadSubs:        true,
-		ScopeReadBits:        true,
-		ScopeReadPolls:       true,
-		ScopeReadPredictions: true,
+		ScopeWriteChat:         true,
+		ScopeReadRedemptions:   true,
+		ScopeManageRedemptions: true,
+		ScopeReadFollowers:     true,
+		ScopeReadSubs:          true,
+		ScopeReadBits:          true,
+		ScopeReadPolls:         true,
+		ScopeReadPredictions:   true,
 	}
 )
 

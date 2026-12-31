@@ -102,6 +102,12 @@ var allSections = []SectionInfo{
 		Tables:      []string{"special_overlay_settings", "credits_settings", "polls_settings"},
 	},
 	{
+		ID:          "media_quotes",
+		Label:       "Цитатник и медиа-очередь",
+		Description: "Цитаты, привязанные медиа-элементы и история воспроизведения очереди",
+		Tables:      []string{"quotes", "media_items", "media_queue"},
+	},
+	{
 		ID:          "themes",
 		Label:       "Пользовательские темы",
 		Description: "Загруженные ZIP-темы для чата, сбора, счётчиков и опросов",

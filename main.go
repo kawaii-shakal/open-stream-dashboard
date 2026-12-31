@@ -29,6 +29,7 @@ import (
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/emotes"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/events"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/goal"
+	"github.com/kawaii-shakal/open-stream-dashboard/internal/media"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/obs"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/overlays"
 	"github.com/kawaii-shakal/open-stream-dashboard/internal/polls"
@@ -147,6 +148,14 @@ func newHandler(ctx context.Context, db *sql.DB, pingInterval time.Duration) htt
 		panic(err)
 	}
 	pollsHTML, err := fs.ReadFile(files, "polls.html")
+	if err != nil {
+		panic(err)
+	}
+	mediaHTML, err := fs.ReadFile(files, "media.html")
+	if err != nil {
+		panic(err)
+	}
+	dockMediaHTML, err := fs.ReadFile(files, "dock-media.html")
 	if err != nil {
 		panic(err)
 	}
@@ -279,6 +288,12 @@ func newHandler(ctx context.Context, db *sql.DB, pingInterval time.Duration) htt
 	backup.Register(ctx, mux, db, bus, backup.Options{
 		DataDir:    dbDataDir(db),
 		AppVersion: appVersion,
+	})
+	media.Register(ctx, mux, db, bus, tw, botSvc, media.Options{
+		DataDir:          dbDataDir(db),
+		OverlayHTML:      mediaHTML,
+		DockHTML:         dockMediaHTML,
+		BroadcasterLogin: botSvc.BroadcasterLogin,
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		readOnly := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions

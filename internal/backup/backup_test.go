@@ -99,7 +99,7 @@ func TestBackupSelectiveRestoreRoundTripAndSafetySnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateBackup failed: %v", err)
 	}
-	if info.Manifest.SchemaVersion != 16 || info.Manifest.TableCounts["donations"] != 1 {
+	if info.Manifest.SchemaVersion < 17 || info.Manifest.TableCounts["donations"] != 1 {
 		t.Fatalf("unexpected manifest: %+v", info.Manifest)
 	}
 

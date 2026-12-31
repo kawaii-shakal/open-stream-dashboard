@@ -417,6 +417,62 @@ var baseMigrations = []Migration{
 			updated_at  TEXT NOT NULL
 		);`,
 	},
+	{
+		Version: 17,
+		SQL: `CREATE TABLE IF NOT EXISTS quotes (
+			id         INTEGER PRIMARY KEY AUTOINCREMENT,
+			text       TEXT NOT NULL,
+			author     TEXT NOT NULL DEFAULT '',
+			submitter  TEXT NOT NULL DEFAULT '',
+			game       TEXT NOT NULL DEFAULT '',
+			status     TEXT NOT NULL DEFAULT 'pending',
+			play_count INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_quotes_status_id ON quotes (status, id DESC);
+
+		CREATE TABLE IF NOT EXISTS media_items (
+			id            TEXT PRIMARY KEY,
+			name          TEXT NOT NULL,
+			action_kind   TEXT NOT NULL DEFAULT 'media',
+			media_url     TEXT NOT NULL DEFAULT '',
+			media_kind    TEXT NOT NULL DEFAULT '',
+			sound_url     TEXT NOT NULL DEFAULT '',
+			text_template TEXT NOT NULL DEFAULT '',
+			preset        TEXT NOT NULL DEFAULT 'classic',
+			duration_ms   INTEGER NOT NULL DEFAULT 6000,
+			volume        REAL NOT NULL DEFAULT 0.85,
+			reward_id     TEXT NOT NULL DEFAULT '',
+			reward_title  TEXT NOT NULL DEFAULT '',
+			enabled       INTEGER NOT NULL DEFAULT 1,
+			play_count    INTEGER NOT NULL DEFAULT 0,
+			created_at    TEXT NOT NULL,
+			updated_at    TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_media_items_reward ON media_items (reward_id, enabled);
+
+		CREATE TABLE IF NOT EXISTS media_queue (
+			id          INTEGER PRIMARY KEY AUTOINCREMENT,
+			item_type   TEXT NOT NULL,
+			ref_id      TEXT NOT NULL DEFAULT '',
+			title       TEXT NOT NULL DEFAULT '',
+			body        TEXT NOT NULL DEFAULT '',
+			author      TEXT NOT NULL DEFAULT '',
+			submitter   TEXT NOT NULL DEFAULT '',
+			media_url   TEXT NOT NULL DEFAULT '',
+			media_kind  TEXT NOT NULL DEFAULT '',
+			sound_url   TEXT NOT NULL DEFAULT '',
+			preset      TEXT NOT NULL DEFAULT 'classic',
+			duration_ms INTEGER NOT NULL DEFAULT 6000,
+			volume      REAL NOT NULL DEFAULT 0.85,
+			status      TEXT NOT NULL DEFAULT 'queued',
+			free_replay INTEGER NOT NULL DEFAULT 0,
+			created_at  TEXT NOT NULL,
+			played_at   TEXT NOT NULL DEFAULT ''
+		);
+		CREATE INDEX IF NOT EXISTS idx_media_queue_status_id ON media_queue (status, id ASC);`,
+	},
 }
 
 func Open(path string) (*sql.DB, error) {

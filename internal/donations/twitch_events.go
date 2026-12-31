@@ -105,8 +105,12 @@ func buildTwitchSubscriptions(sess twitch.Session) ([]twitch.SubscriptionSpec, [
 		missing = append(missing, twitch.ScopeReadBits)
 	}
 
-	if sess.HasScope(twitch.ScopeReadRedemptions) {
-		granted = append(granted, twitch.ScopeReadRedemptions)
+	if sess.HasScope(twitch.ScopeReadRedemptions) || sess.HasScope(twitch.ScopeManageRedemptions) {
+		if sess.HasScope(twitch.ScopeReadRedemptions) {
+			granted = append(granted, twitch.ScopeReadRedemptions)
+		} else {
+			granted = append(granted, twitch.ScopeManageRedemptions)
+		}
 		subs = append(subs, twitch.SubscriptionSpec{
 			Type:      "channel.channel_points_custom_reward_redemption.add",
 			Version:   "1",

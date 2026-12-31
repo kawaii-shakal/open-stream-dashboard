@@ -533,3 +533,45 @@ func TestProgressiveScopeUpgradeAddsPollsAndPredictionsScopes(t *testing.T) {
 		}
 	}
 }
+
+func TestProgressiveScopeUpgradeAddsManageRedemptionsScope(t *testing.T) {
+	a, q := begin(t)
+	upgraded := false
+	a.client.Transport = transport(func(r *http.Request) *http.Response {
+		switch r.URL.Path {
+		case "/oauth2/token":
+			if upgraded {
+				return response(200, `{"access_token":"tok-manage","refresh_token":"ref-manage","expires_in":3600}`)
+			}
+			return response(200, `{"access_token":"tok-read","refresh_token":"ref-read","expires_in":3600}`)
+		case "/oauth2/validate":
+			if r.Header.Get("Authorization") == "OAuth tok-manage" {
+				return response(200, `{"client_id":"testclient123","user_id":"424242","login":"tester","scopes":["user:read:chat","channel:manage:redemptions"]}`)
+			}
+			return response(200, `{"client_id":"testclient123","user_id":"424242","login":"tester","scopes":["user:read:chat"]}`)
+		}
+		t.Fatalf("unexpected endpoint: %s", r.URL.Path)
+		return nil
+	})
+	a.callback(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, Callback+"?code=init&state="+q.Get("state"), nil))
+
+	req := httptest.NewRequest(http.MethodPost, "/twitch/upgrade", strings.NewReader(url.Values{"scope": {ScopeManageRedemptions}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	a.upgrade(w, req)
+	u, err := url.Parse(w.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse redirect: %v", err)
+	}
+	gotScopes := strings.Fields(u.Query().Get("scope"))
+	for _, want := range []string{ScopeReadChat, ScopeManageRedemptions} {
+		if !slices.Contains(gotScopes, want) {
+			t.Fatalf("upgrade scope URL %q missing %s", u.Query().Get("scope"), want)
+		}
+	}
+	upgraded = true
+	a.callback(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, Callback+"?code=manage&state="+u.Query().Get("state"), nil))
+	if !a.HasScope(ScopeManageRedemptions) {
+		t.Fatalf("expected %s after upgrade, got %v", ScopeManageRedemptions, a.Session().Scopes)
+	}
+}
